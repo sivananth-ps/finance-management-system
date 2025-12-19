@@ -25,17 +25,34 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true)
   const router = useRouter()
 
-  useEffect(() => {
-    const storedFinance = localStorage.getItem('selectedFinance')
-    if (storedFinance) {
-      try {
-        setSelectedFinanceState(JSON.parse(storedFinance))
-      } catch (e) {
-        console.error('Failed to parse stored finance', e)
+    useEffect(() => {
+      const storedFinance = localStorage.getItem('selectedFinance')
+      if (storedFinance) {
+        try {
+          const parsedFinance = JSON.parse(storedFinance) as Finance
+          // Verify if the stored finance still exists in the database
+          supabase
+            .from('finances')
+            .select('id')
+            .eq('id', parsedFinance.id)
+            .single()
+            .then(({ data, error }) => {
+              if (error || !data) {
+                console.warn('Stored finance no longer exists, clearing selection')
+                setSelectedFinance(null)
+              } else {
+                setSelectedFinanceState(parsedFinance)
+              }
+              setIsLoading(false)
+            })
+        } catch (e) {
+          console.error('Failed to parse stored finance', e)
+          setIsLoading(false)
+        }
+      } else {
+        setIsLoading(false)
       }
-    }
-    setIsLoading(false)
-  }, [])
+    }, [])
 
   const setSelectedFinance = (finance: Finance | null) => {
     setSelectedFinanceState(finance)

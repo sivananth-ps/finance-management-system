@@ -1,227 +1,217 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DashboardLayout } from "@/components/layout/dashboard-layout";
-import { useFinance } from "@/hooks/use-finance";
+import { useFinance } from "@/providers/finance-provider";
 import { supabase } from "@/lib/supabase/client";
-import { Transaction } from "@/types";
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
-} from "@/components/ui/table";
+import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { CheckCircle2, XCircle, Clock, Search, IndianRupee, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { Check, X, Eye, ExternalLink, Calendar, User } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { format } from "date-fns";
+
+type Transaction = {
+  id: string;
+  transaction_id: string;
+  amount: number;
+  overdue_amount: number;
+  status: 'pending' | 'approved';
+  payment_date: string;
+  method: string;
+  customers: {
+    name: string;
+    ml_number: string;
+  };
+};
 
 export default function ApprovalsPage() {
   const { selectedFinance } = useFinance();
-  const [transactions, setTransactions] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [editingOverdue, setEditingOverdue] = useState<string | null>(null);
-  const [newOverdue, setNewOverdue] = useState<string>("0");
-
-  const handleApprove = async (transaction: any) => {
-    try {
-      // 1. Update transaction status and overdue amount
-      const finalOverdue = editingOverdue === transaction.id ? Number(newOverdue) : Number(transaction.overdue_amount);
-      
-      const { error: txnErr } = await supabase
-        .from("transactions")
-        .update({ 
-          status: 'approved',
-          overdue_amount: finalOverdue
-        })
-        .eq("id", transaction.id);
-
-      if (txnErr) throw txnErr;
-
-      // 2. Update customer record
-      const customer = transaction.customers;
-      const totalPaid = Number(customer.total_paid) + Number(transaction.amount) + finalOverdue;
-      
-      const { error: custErr } = await supabase
-        .from("customers")
-        .update({
-          paid_months: customer.paid_months + 1,
-          total_paid: totalPaid,
-          total_pending: Number(customer.total_pending) - Number(transaction.amount)
-        })
-        .eq("id", transaction.customer_id);
-
-      if (custErr) throw custErr;
-
-      toast.success("Transaction approved successfully");
-      setEditingOverdue(null);
-      fetchPending();
-    } catch (error: any) {
-      toast.error(error.message || "Failed to approve transaction");
-    }
-  };
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isProcessing, setIsProcessing] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchPending();
+    if (selectedFinance) {
+      fetchTransactions();
+    }
   }, [selectedFinance]);
 
-  const handleApprove = async (transaction: any) => {
+  async function fetchTransactions() {
+    setIsLoading(true);
     try {
-      // 1. Update transaction status
-      const { error: txnErr } = await supabase
+      const { data, error } = await supabase
         .from("transactions")
-        .update({ status: 'approved' })
-        .eq("id", transaction.id);
+        .select(`
+          *,
+          customers (
+            name,
+            ml_number
+          )
+        `)
+        .eq("finance_id", selectedFinance?.id)
+        .order("created_at", { ascending: false });
 
-      if (txnErr) throw txnErr;
+      if (error) throw error;
+      setTransactions(data || []);
+    } catch (error) {
+      toast.error("Failed to load transactions");
+    } finally {
+      setIsLoading(false);
+    }
+  }
 
-      // 2. Update customer record
-      const customer = transaction.customers;
-      const { error: custErr } = await supabase
-        .from("customers")
-        .update({
-          paid_months: customer.paid_months + 1,
-          total_paid: Number(customer.total_paid) + Number(transaction.amount),
-          total_pending: Number(customer.total_pending) - Number(transaction.amount)
-        })
-        .eq("id", transaction.customer_id);
-
-      if (custErr) throw custErr;
+  const handleApprove = async (id: string) => {
+    setIsProcessing(id);
+    try {
+      const { error } = await supabase.rpc('approve_transaction', { t_id: id });
+      
+      if (error) throw error;
 
       toast.success("Transaction approved successfully");
-      fetchPending();
+      fetchTransactions();
     } catch (error: any) {
       toast.error(error.message || "Failed to approve transaction");
+    } finally {
+      setIsProcessing(null);
     }
   };
 
-  const handleReject = async (id: string) => {
-    const { error } = await supabase
-      .from("transactions")
-      .delete() // Or update to 'rejected' status if you add it to the schema
-      .eq("id", id);
-
-    if (error) {
-      toast.error("Failed to reject transaction");
-    } else {
-      toast.success("Transaction rejected/deleted");
-      fetchPending();
-    }
-  };
+  const pendingTransactions = transactions.filter(t => t.status === 'pending');
+  const historyTransactions = transactions.filter(t => t.status === 'approved');
 
   return (
-    <DashboardLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Pending Approvals</h1>
-          <p className="text-zinc-500">Verify and approve customer payments for {selectedFinance?.name}</p>
-        </div>
+    <div className="min-h-screen bg-zinc-50">
+      <Navbar />
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="space-y-8">
+          <div>
+            <h1 className="text-2xl font-bold text-zinc-900">Transaction Approvals</h1>
+            <p className="text-zinc-500">Verify and approve customer payments for {selectedFinance?.name}</p>
+          </div>
 
-        <div className="rounded-xl border bg-white shadow-sm dark:bg-zinc-900 overflow-hidden">
-          <Table>
-            <TableHeader>
-              <TableRow className="bg-zinc-50 dark:bg-zinc-800/50">
-                <TableHead>Customer</TableHead>
-                <TableHead>Transaction ID</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Date</TableHead>
-                <TableHead>Method</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="h-24 text-center text-zinc-500">
-                    Loading transactions...
-                  </TableCell>
-                </TableRow>
-              ) : transactions.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="h-24 text-center text-zinc-500">
-                    No pending approvals
-                  </TableCell>
-                </TableRow>
-              ) : (
-                transactions.map((txn) => (
-                  <TableRow key={txn.id} className="hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
-                    <TableCell>
-                      <div className="flex flex-col">
-                        <span className="font-medium text-zinc-900 dark:text-zinc-100">{txn.customers?.name}</span>
-                        <span className="text-xs text-zinc-500 font-mono">{txn.customers?.ml_number}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="font-mono text-[10px] bg-zinc-50">
-                        {txn.transaction_id}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-semibold text-emerald-600">
-                      <div className="flex flex-col">
-                        <span>₹{Number(txn.amount).toLocaleString()}</span>
-                        {editingOverdue === txn.id ? (
-                          <div className="flex items-center gap-1 mt-1">
-                            <span className="text-[10px] text-zinc-500">Overdue:</span>
-                            <Input 
-                              className="h-6 w-16 text-[10px] px-1" 
-                              type="number"
-                              value={newOverdue}
-                              onChange={(e) => setNewOverdue(e.target.value)}
-                            />
-                            <Button size="icon" variant="ghost" className="h-5 w-5" onClick={() => handleApprove(txn)}>
-                              <Check className="h-3 w-3 text-emerald-500" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <button 
-                            className="text-[10px] text-rose-500 hover:underline text-left"
-                            onClick={() => {
-                              setEditingOverdue(txn.id);
-                              setNewOverdue(txn.overdue_amount.toString());
-                            }}
-                          >
-                            + ₹{txn.overdue_amount} overdue
-                          </button>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs text-zinc-500">
-                      {new Date(txn.payment_date).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary" className="text-[10px] uppercase">
-                        {txn.method}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          className="h-8 gap-1 border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700"
-                          onClick={() => handleApprove(txn)}
-                        >
-                          <Check className="h-3.5 w-3.5" /> Approve
-                        </Button>
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          className="h-8 gap-1 border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                          onClick={() => handleReject(txn.id)}
-                        >
-                          <X className="h-3.5 w-3.5" /> Reject
-                        </Button>
-                      </div>
-                    </TableCell>
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="w-5 h-5 text-amber-500" />
+                Pending Approvals ({pendingTransactions.length})
+              </CardTitle>
+              <CardDescription>Transactions awaiting your verification</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Transaction ID</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center py-8 text-zinc-500">
+                        Loading transactions...
+                      </TableCell>
+                    </TableRow>
+                  ) : pendingTransactions.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center py-8 text-zinc-500">
+                        No pending transactions.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    pendingTransactions.map((tx) => (
+                      <TableRow key={tx.id}>
+                        <TableCell>
+                          <div className="font-medium text-zinc-900">{tx.customers.name}</div>
+                          <div className="text-xs text-zinc-500">ML: {tx.customers.ml_number}</div>
+                        </TableCell>
+                        <TableCell className="font-mono text-sm">{tx.transaction_id}</TableCell>
+                        <TableCell>
+                          <div className="font-medium">₹{Number(tx.amount).toLocaleString()}</div>
+                          {Number(tx.overdue_amount) > 0 && (
+                            <div className="text-xs text-amber-600">Incl. ₹{tx.overdue_amount} fine</div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {format(new Date(tx.payment_date), 'MMM d, h:mm a')}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button 
+                            size="sm" 
+                            onClick={() => handleApprove(tx.id)}
+                            disabled={isProcessing === tx.id}
+                            className="bg-emerald-600 hover:bg-emerald-700"
+                          >
+                            {isProcessing === tx.id ? "Approving..." : "Approve"}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                Approval History
+              </CardTitle>
+              <CardDescription>Recently approved transactions</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Transaction ID</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {historyTransactions.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="text-center py-8 text-zinc-500">
+                        No history found.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    historyTransactions.map((tx) => (
+                      <TableRow key={tx.id}>
+                        <TableCell>
+                          <div className="font-medium text-zinc-900">{tx.customers.name}</div>
+                          <div className="text-xs text-zinc-500">ML: {tx.customers.ml_number}</div>
+                        </TableCell>
+                        <TableCell className="font-mono text-sm text-zinc-500">{tx.transaction_id}</TableCell>
+                        <TableCell>₹{Number(tx.amount).toLocaleString()}</TableCell>
+                        <TableCell>
+                          <span className="inline-flex items-center rounded-full bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                            Approved
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
         </div>
-      </div>
-    </DashboardLayout>
+      </main>
+    </div>
   );
 }

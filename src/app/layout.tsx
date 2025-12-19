@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
-import { FinanceProvider } from "@/hooks/use-finance";
+import { FinanceProvider } from "@/providers/finance-provider";
+import { AuthProvider } from "@/providers/auth-provider";
 import { Toaster } from "@/components/ui/sonner";
 
 const geistSans = Geist({
@@ -29,10 +30,12 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
-        <FinanceProvider>
-          {children}
-          <Toaster />
-        </FinanceProvider>
+        <AuthProvider>
+          <FinanceProvider>
+            {children}
+            <Toaster />
+          </FinanceProvider>
+        </AuthProvider>
       </body>
     </html>
   );

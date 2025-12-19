@@ -2,28 +2,25 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
-import { useFinance } from "@/hooks/use-finance";
+import { useAuth } from "@/providers/auth-provider";
+import { useFinance } from "@/providers/finance-provider";
 
 export default function HomePage() {
   const router = useRouter();
+  const { user, isLoading: isAuthLoading } = useAuth();
   const { selectedFinance, isLoading: isFinanceLoading } = useFinance();
 
   useEffect(() => {
-    const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session) {
-        router.push("/login");
-      } else if (!selectedFinance && !isFinanceLoading) {
-        router.push("/finance-select");
-      } else if (selectedFinance) {
-        router.push("/dashboard");
-      }
-    };
+    if (isAuthLoading || isFinanceLoading) return;
 
-    checkAuth();
-  }, [router, selectedFinance, isFinanceLoading]);
+    if (!user) {
+      router.push("/login");
+    } else if (!selectedFinance) {
+      router.push("/finance-select");
+    } else {
+      router.push("/dashboard");
+    }
+  }, [user, selectedFinance, isAuthLoading, isFinanceLoading, router]);
 
   return (
     <div className="flex min-h-screen items-center justify-center">

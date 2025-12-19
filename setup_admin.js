@@ -20,24 +20,11 @@ async function setup() {
   }
 
   let user = listData.users.find(u => u.email === email);
-  let userId;
-
   if (!user) {
-    console.log('User not found. Creating user...');
-    const { data: userData, error: userError } = await supabase.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true
-    });
-    if (userError) {
-      console.error('Error creating user:', userError);
-      return;
-    }
-    userId = userData.user.id;
-  } else {
-    userId = user.id;
-    console.log('User found:', userId);
+    console.log('User not found.');
+    return;
   }
+  const userId = user.id;
 
   // Get finances
   const { data: finances, error: finError } = await supabase.from('finances').select('id');

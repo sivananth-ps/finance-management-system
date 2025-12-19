@@ -1,175 +1,196 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DashboardLayout } from "@/components/layout/dashboard-layout";
-import { useFinance } from "@/hooks/use-finance";
+import { useFinance } from "@/providers/finance-provider";
 import { supabase } from "@/lib/supabase/client";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Users, IndianRupee, Clock, CheckCircle2 } from "lucide-react";
+import { Navbar } from "@/components/layout/Navbar";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer 
-} from "recharts";
+  Users, 
+  IndianRupee, 
+  Clock, 
+  CheckCircle2, 
+  TrendingUp,
+  AlertCircle
+} from "lucide-react";
+import { toast } from "sonner";
+
+type Stats = {
+  totalCustomers: number;
+  totalLoan: number;
+  totalPaid: number;
+  totalPending: number;
+};
 
 export default function DashboardPage() {
-  const { selectedFinance } = useFinance();
-  const [stats, setStats] = useState({
+  const { selectedFinance, isLoading: isFinanceLoading } = useFinance();
+  const [stats, setStats] = useState<Stats>({
     totalCustomers: 0,
     totalLoan: 0,
-    totalCollected: 0,
+    totalPaid: 0,
     totalPending: 0,
-    pendingApprovals: 0
   });
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!selectedFinance) return;
+    async function fetchStats() {
+      if (!selectedFinance) return;
 
-    const fetchStats = async () => {
-      // Fetch stats for the selected finance
-      const { data: customers } = await supabase
-        .from("customers")
-        .select("loan_amount, total_paid, total_pending")
-        .eq("finance_id", selectedFinance.id);
+      try {
+        const { data: customers, error } = await supabase
+          .from("customers")
+          .select("loan_amount, total_paid, total_pending")
+          .eq("finance_id", selectedFinance.id);
 
-      const { count: pendingCount } = await supabase
-        .from("transactions")
-        .select("*", { count: 'exact', head: true })
-        .eq("finance_id", selectedFinance.id)
-        .eq("status", "pending");
+        if (error) throw error;
 
-      if (customers) {
-        const totals = customers.reduce((acc, curr) => ({
-          totalLoan: acc.totalLoan + Number(curr.loan_amount),
-          totalCollected: acc.totalCollected + Number(curr.total_paid),
-          totalPending: acc.totalPending + Number(curr.total_pending)
-        }), { totalLoan: 0, totalCollected: 0, totalPending: 0 });
+        const totals = (customers || []).reduce(
+          (acc, curr) => ({
+            totalLoan: acc.totalLoan + Number(curr.loan_amount),
+            totalPaid: acc.totalPaid + Number(curr.total_paid),
+            totalPending: acc.totalPending + Number(curr.total_pending),
+          }),
+          { totalLoan: 0, totalPaid: 0, totalPending: 0 }
+        );
 
         setStats({
-          totalCustomers: customers.length,
-          totalLoan: totals.totalLoan,
-          totalCollected: totals.totalCollected,
-          totalPending: totals.totalPending,
-          pendingApprovals: pendingCount || 0
+          totalCustomers: customers?.length || 0,
+          ...totals,
         });
+      } catch (error) {
+        console.error("Error fetching stats:", error);
+        toast.error("Failed to load dashboard statistics");
+      } finally {
+        setIsLoading(false);
       }
-    };
+    }
 
-    fetchStats();
+    if (selectedFinance) {
+      fetchStats();
+    }
   }, [selectedFinance]);
 
-  const chartData = [
-    { name: 'Total Loan', amount: stats.totalLoan },
-    { name: 'Collected', amount: stats.totalCollected },
-    { name: 'Pending', amount: stats.totalPending },
+  if (isFinanceLoading || isLoading) {
+    return (
+      <div className="min-h-screen bg-zinc-50">
+        <Navbar />
+        <div className="flex items-center justify-center h-[calc(100vh-64px)]">
+          <div className="animate-pulse text-zinc-500">Loading dashboard...</div>
+        </div>
+      </div>
+    );
+  }
+
+  const statCards = [
+    {
+      title: "Total Customers",
+      value: stats.totalCustomers,
+      icon: Users,
+      color: "text-blue-600",
+      bg: "bg-blue-100",
+    },
+    {
+      title: "Total Loan Amount",
+      value: `₹${stats.totalLoan.toLocaleString()}`,
+      icon: IndianRupee,
+      color: "text-emerald-600",
+      bg: "bg-emerald-100",
+    },
+    {
+      title: "Total Paid",
+      value: `₹${stats.totalPaid.toLocaleString()}`,
+      icon: CheckCircle2,
+      color: "text-indigo-600",
+      bg: "bg-indigo-100",
+    },
+    {
+      title: "Total Pending",
+      value: `₹${stats.totalPending.toLocaleString()}`,
+      icon: Clock,
+      color: "text-amber-600",
+      bg: "bg-amber-100",
+    },
   ];
 
   return (
-    <DashboardLayout>
-      <div className="space-y-8">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Overview</h1>
-          <p className="text-zinc-500">Financial summary for {selectedFinance?.name}</p>
-        </div>
+    <div className="min-h-screen bg-zinc-50">
+      <Navbar />
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="space-y-8">
+          <div>
+            <h1 className="text-2xl font-bold text-zinc-900">Financial Overview</h1>
+            <p className="text-zinc-500">Statistics for {selectedFinance?.name}</p>
+          </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Customers</CardTitle>
-              <Users className="h-4 w-4 text-zinc-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalCustomers}</div>
-              <p className="text-xs text-zinc-500">Active loan holders</p>
-            </CardContent>
-          </Card>
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {statCards.map((stat) => (
+              <Card key={stat.title}>
+                <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
+                  <div className={`${stat.bg} p-2 rounded-full`}>
+                    <stat.icon className={`w-4 h-4 ${stat.color}`} />
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold">{stat.value}</div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Loan Amount</CardTitle>
-              <IndianRupee className="h-4 w-4 text-zinc-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">₹{stats.totalLoan.toLocaleString()}</div>
-              <p className="text-xs text-zinc-500">Principal amount disbursed</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Collection Rate</CardTitle>
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {stats.totalLoan > 0 
-                  ? ((stats.totalCollected / (stats.totalCollected + stats.totalPending)) * 100).toFixed(1) 
-                  : 0}%
-              </div>
-              <p className="text-xs text-zinc-500">₹{stats.totalCollected.toLocaleString()} collected</p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Pending Approvals</CardTitle>
-              <Clock className="h-4 w-4 text-orange-500" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.pendingApprovals}</div>
-              <p className="text-xs text-zinc-500">Transactions awaiting review</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card className="col-span-1">
-            <CardHeader>
-              <CardTitle>Financial Performance</CardTitle>
-            </CardHeader>
-            <CardContent className="h-[300px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                  <XAxis dataKey="name" />
-                  <YAxis tickFormatter={(val) => `₹${val/1000}k`} />
-                  <Tooltip 
-                    formatter={(val: number) => `₹${val.toLocaleString()}`}
-                    contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <TrendingUp className="w-5 h-5 text-zinc-500" />
+                  Collection Efficiency
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="h-4 w-full bg-zinc-100 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-emerald-500 transition-all duration-1000" 
+                    style={{ 
+                      width: `${stats.totalLoan > 0 ? (stats.totalPaid / stats.totalLoan) * 100 : 0}%` 
+                    }}
                   />
-                  <Bar dataKey="amount" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
+                </div>
+                <div className="mt-4 flex justify-between text-sm">
+                  <span className="text-zinc-500">Paid: ₹{stats.totalPaid.toLocaleString()}</span>
+                  <span className="font-semibold text-emerald-600">
+                    {stats.totalLoan > 0 ? ((stats.totalPaid / stats.totalLoan) * 100).toFixed(1) : 0}%
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
 
-          <Card className="col-span-1">
-            <CardHeader>
-              <CardTitle>Quick Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-4">
-              <button 
-                onClick={() => window.location.href='/customers'}
-                className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 transition-all hover:bg-zinc-50 hover:border-primary dark:hover:bg-zinc-900"
-              >
-                <Users className="h-8 w-8 text-primary" />
-                <span className="text-sm font-medium">Add Customer</span>
-              </button>
-              <button 
-                onClick={() => window.location.href='/admin/approvals'}
-                className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 transition-all hover:bg-zinc-50 hover:border-primary dark:hover:bg-zinc-900"
-              >
-                <ClipboardCheck className="h-8 w-8 text-primary" />
-                <span className="text-sm font-medium">Verify Payments</span>
-              </button>
-            </CardContent>
-          </Card>
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <AlertCircle className="w-5 h-5 text-zinc-500" />
+                  Pending Dues
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="h-4 w-full bg-zinc-100 rounded-full overflow-hidden">
+                  <div 
+                    className="h-full bg-amber-500 transition-all duration-1000" 
+                    style={{ 
+                      width: `${stats.totalLoan > 0 ? (stats.totalPending / stats.totalLoan) * 100 : 0}%` 
+                    }}
+                  />
+                </div>
+                <div className="mt-4 flex justify-between text-sm">
+                  <span className="text-zinc-500">Pending: ₹{stats.totalPending.toLocaleString()}</span>
+                  <span className="font-semibold text-amber-600">
+                    {stats.totalLoan > 0 ? ((stats.totalPending / stats.totalLoan) * 100).toFixed(1) : 0}%
+                  </span>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </div>
-      </div>
-    </DashboardLayout>
+      </main>
+    </div>
   );
 }

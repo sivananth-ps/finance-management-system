@@ -12,26 +12,32 @@ async function setup() {
   const email = 'admin@finance.com';
   const password = 'password123';
 
-  console.log('Creating user...');
-  const { data: userData, error: userError } = await supabase.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true
-  });
-
-  if (userError && userError.message !== 'User already registered') {
-    console.error('Error creating user:', userError);
+  console.log('Fetching user...');
+  const { data: listData, error: listError } = await supabase.auth.admin.listUsers();
+  if (listError) {
+    console.error('Error listing users:', listError);
     return;
   }
 
-  const userId = userData?.user?.id || (await supabase.auth.admin.listUsers()).data.users.find(u => u.email === email)?.id;
+  let user = listData.users.find(u => u.email === email);
+  let userId;
 
-  if (!userId) {
-    console.error('Could not find user ID');
-    return;
+  if (!user) {
+    console.log('User not found. Creating user...');
+    const { data: userData, error: userError } = await supabase.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true
+    });
+    if (userError) {
+      console.error('Error creating user:', userError);
+      return;
+    }
+    userId = userData.user.id;
+  } else {
+    userId = user.id;
+    console.log('User found:', userId);
   }
-
-  console.log('User ID:', userId);
 
   // Get finances
   const { data: finances, error: finError } = await supabase.from('finances').select('id');
@@ -40,7 +46,7 @@ async function setup() {
     return;
   }
 
-  console.log('Adding admin records...');
+  console.log('Adding admin records for:', userId);
   for (const finance of finances) {
     const { error: adminError } = await supabase.from('admins').upsert({
       user_id: userId,
@@ -51,6 +57,8 @@ async function setup() {
 
     if (adminError) {
       console.error(`Error adding admin record for finance ${finance.id}:`, adminError);
+    } else {
+      console.log(`Successfully added/updated admin record for finance ${finance.id}`);
     }
   }
 

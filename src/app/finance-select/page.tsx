@@ -3,37 +3,47 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
-import { useFinance } from "@/hooks/use-finance";
-import { Finance } from "@/types";
+import { useFinance } from "@/providers/finance-provider";
+import { useAuth } from "@/providers/auth-provider";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Building2, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
+type Finance = {
+  id: string;
+  name: string;
+  admin_name: string;
+  admin_mobile: string;
+  upi_id: string;
+};
+
 export default function FinanceSelectPage() {
   const [finances, setFinances] = useState<Finance[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const { setSelectedFinance } = useFinance();
+  const { user } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    const fetchFinances = async () => {
+    async function fetchFinances() {
       const { data, error } = await supabase
         .from("finances")
         .select("*")
         .order("name");
 
       if (error) {
-        toast.error("Failed to load finances");
+        toast.error("Failed to fetch finances");
       } else {
         setFinances(data || []);
       }
-      setLoading(false);
-    };
+      setIsLoading(false);
+    }
 
-    fetchFinances();
-  }, []);
+    if (user) {
+      fetchFinances();
+    }
+  }, [user]);
 
   const handleSelect = (finance: Finance) => {
     setSelectedFinance(finance);
@@ -41,50 +51,44 @@ export default function FinanceSelectPage() {
     router.push("/dashboard");
   };
 
-  if (loading) {
+  if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-5xl">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-48 w-full rounded-xl" />
-          ))}
-        </div>
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="animate-pulse text-zinc-500">Loading finances...</div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 p-6 dark:bg-zinc-950">
-      <div className="mb-12 text-center">
-        <h1 className="text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">Select Finance</h1>
-        <p className="mt-2 text-zinc-600 dark:text-zinc-400">Choose a finance entity to manage its operations</p>
-      </div>
+    <div className="min-h-screen bg-zinc-50 flex flex-col items-center justify-center p-4">
+      <div className="max-w-4xl w-full space-y-8">
+        <div className="text-center space-y-2">
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-900">Select Finance</h1>
+          <p className="text-zinc-500">Choose a finance to manage its data and operations</p>
+        </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-6xl">
-        {finances.map((finance) => (
-          <Card 
-            key={finance.id} 
-            className="group cursor-pointer border-2 transition-all hover:border-primary hover:shadow-xl dark:bg-zinc-900"
-            onClick={() => handleSelect(finance)}
-          >
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <div className="rounded-full bg-primary/10 p-3 group-hover:bg-primary/20 transition-colors">
-                <Building2 className="h-6 w-6 text-primary" />
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <CardTitle className="text-2xl font-bold group-hover:text-primary transition-colors">
-                {finance.name}
-              </CardTitle>
-              <CardDescription className="mt-2 text-sm text-zinc-500">
-                Manage customers, loans, and collections for {finance.name}
-              </CardDescription>
-              <div className="mt-6 flex items-center text-sm font-medium text-primary">
-                Enter Dashboard <ArrowRight className="ml-2 h-4 w-4 transform group-hover:translate-x-1 transition-transform" />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {finances.map((finance) => (
+            <Card 
+              key={finance.id} 
+              className="hover:border-primary transition-colors cursor-pointer group"
+              onClick={() => handleSelect(finance)}
+            >
+              <CardHeader className="text-center">
+                <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4 group-hover:bg-primary/20 transition-colors">
+                  <Building2 className="w-6 h-6 text-primary" />
+                </div>
+                <CardTitle className="text-xl">{finance.name}</CardTitle>
+                <CardDescription>Managed by {finance.admin_name}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button variant="outline" className="w-full group-hover:bg-primary group-hover:text-white transition-colors">
+                  Select <ArrowRight className="ml-2 w-4 h-4" />
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       </div>
     </div>
   );

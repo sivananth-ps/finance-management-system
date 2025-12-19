@@ -2,14 +2,17 @@
 CREATE TABLE IF NOT EXISTS finances (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL UNIQUE,
+  admin_name TEXT NOT NULL,
+  admin_mobile TEXT NOT NULL,
+  upi_id TEXT NOT NULL,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Insert required finances
-INSERT INTO finances (name) VALUES 
-  ('Ravi Finance'),
-  ('Kumar Finance'),
-  ('Star Finance')
+-- Insert finances (New Names)
+INSERT INTO finances (name, admin_name, admin_mobile, upi_id) VALUES 
+  ('krishna Finance', 'senthilkumar', '8438303723', 'ravi@upi'),
+  ('sivan Finance', 'senthilKumar', '8248398669', 'kumar@upi'),
+  ('ponniyamman Finance', 'senthilkumar', '6382994383', 'star@upi')
 ON CONFLICT (name) DO NOTHING;
 
 -- Create admins table
@@ -18,7 +21,6 @@ CREATE TABLE IF NOT EXISTS admins (
   user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   mobile TEXT NOT NULL,
-  upi_id TEXT NOT NULL,
   finance_id UUID REFERENCES finances(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
